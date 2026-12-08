@@ -121,7 +121,7 @@ export default async function BrandOrdersPage({
       .eq('channel_account', mall)
       .eq('status', 'active')
       .maybeSingle()
-    if (cred?.channel === 'smartstore') inflow = await getInflowRanking(supabase, brandId, mall, range)
+    if (cred?.channel === 'smartstore') inflow = await getInflowRanking(supabase, brandId, mall, range, 1000)
   }
 
   return (

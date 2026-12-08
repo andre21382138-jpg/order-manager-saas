@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizeQuery, matchProduct, groupSearchResults } from './search'
+import { normalizeQuery, matchProduct, groupSearchResults, applyViewFilters } from './search'
 
 const p = (productNo: string, productName: string | null) => ({ productNo, productName })
 
@@ -44,5 +44,30 @@ describe('groupSearchResults', () => {
   })
   it('catalog 미로딩 몰은 빈 결과', () => {
     expect(groupSearchResults(['없는몰'], catalogs, '산양유')).toEqual([{ mall: '없는몰', rows: [] }])
+  })
+})
+
+describe('applyViewFilters', () => {
+  const groups = [
+    { mall: '자사몰', rows: [p('1', '산양유'), p('2', '당근')] },
+    { mall: '도깨비나라', rows: [p('3', '산양유 12통')] },
+  ]
+  const current = { '1': '산양유_고칼슘' }
+  it('전체 + 미지정 꺼짐 → 그대로', () => {
+    expect(applyViewFilters(groups, { mall: 'all', unmappedOnly: false, currentByProductNo: current })).toEqual(groups)
+  })
+  it('몰 하나만', () => {
+    expect(applyViewFilters(groups, { mall: '도깨비나라', unmappedOnly: false, currentByProductNo: current })).toEqual([groups[1]])
+  })
+  it('미지정만 — 상품구분 있는 상품 제외', () => {
+    expect(applyViewFilters(groups, { mall: 'all', unmappedOnly: true, currentByProductNo: current })).toEqual([
+      { mall: '자사몰', rows: [p('2', '당근')] },
+      { mall: '도깨비나라', rows: [p('3', '산양유 12통')] },
+    ])
+  })
+  it('몰 + 미지정 함께', () => {
+    expect(applyViewFilters(groups, { mall: '자사몰', unmappedOnly: true, currentByProductNo: current })).toEqual([
+      { mall: '자사몰', rows: [p('2', '당근')] },
+    ])
   })
 })

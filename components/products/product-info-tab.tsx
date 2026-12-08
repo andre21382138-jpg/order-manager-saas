@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ProductCostEditor } from './product-cost-editor'
 import { getCatalogProducts, type CatalogProductRow } from '@/lib/queries/products'
-import { groupSearchResults, normalizeQuery } from '@/lib/products/search'
+import { applyViewFilters, groupSearchResults, normalizeQuery } from '@/lib/products/search'
 import type { Store } from './products-client'
 import { CategoryAssignDialog, type SelectedProduct } from './category-assign-dialog'
 
@@ -224,7 +224,6 @@ export function ProductInfoTab({ brandId, stores }: { brandId: string; stores: S
     () => groupSearchResults(allMalls, allCatalogs.data?.catalogs ?? {}, query),
     [allMalls, allCatalogs.data, query]
   )
-  const shownTotal = groups.reduce((n, g) => n + g.rows.length, 0)
 
   // 상품구분 일괄 지정 — 선택은 검색어를 바꿔도 유지
   const { mutate: globalMutate } = useSWRConfig()
@@ -254,6 +253,21 @@ export function ProductInfoTab({ brandId, stores }: { brandId: string; stores: S
       }),
   }
 
+  // 보기 필터 — 몰(기본 전체) + 상품구분 미지정만
+  const [mallFilter, setMallFilter] = useState<string>('all')
+  const [unmappedOnly, setUnmappedOnly] = useState(false)
+  const visibleGroups = useMemo(
+    () =>
+      applyViewFilters(groups, {
+        mall: mallFilter,
+        unmappedOnly,
+        currentByProductNo: mappings.data?.byProductNo ?? {},
+      }),
+    [groups, mallFilter, unmappedOnly, mappings.data]
+  )
+  const shownTotal = visibleGroups.reduce((n, g) => n + g.rows.length, 0)
+  const filtered = searching || unmappedOnly
+
   function onAssigned(message: string) {
     setAssignOpen(false)
     setSelected({})
@@ -275,15 +289,37 @@ export function ProductInfoTab({ brandId, stores }: { brandId: string; stores: S
       <CardHeader>
         <div className="flex flex-wrap items-center gap-3">
           <CardTitle className="text-base">
-            {searching ? `상품 정보 — 검색 ${shownTotal}개 (전체 몰)` : `상품 정보 — 전체 ${shownTotal.toLocaleString('ko-KR')}개`}
+            상품 정보 — {shownTotal.toLocaleString('ko-KR')}개
           </CardTitle>
           <input
             type="search"
-            placeholder="상품명 / 코드 검색 (전체 몰)"
+            placeholder="상품명 / 코드 검색"
             className="w-56 rounded-md border border-input bg-background px-3 py-1 text-sm"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {[{ key: 'all', label: '전체' }, ...stores.map((s) => ({ key: s.channelAccount, label: s.channelAccount }))].map(
+            (m) => (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => setMallFilter(m.key)}
+                className={
+                  mallFilter === m.key
+                    ? 'rounded-md border border-foreground bg-foreground px-3 py-1 text-sm font-medium text-background'
+                    : 'rounded-md border border-input bg-background px-3 py-1 text-sm text-muted-foreground hover:bg-muted'
+                }
+              >
+                {m.label}
+              </button>
+            )
+          )}
+          <label className="ml-1 flex cursor-pointer items-center gap-1.5 text-sm">
+            <input type="checkbox" checked={unmappedOnly} onChange={(e) => setUnmappedOnly(e.target.checked)} />
+            상품구분 미지정만
+          </label>
         </div>
       </CardHeader>
       <CardContent>
@@ -315,7 +351,7 @@ export function ProductInfoTab({ brandId, stores }: { brandId: string; stores: S
         )}
         {!allCatalogs.isLoading && (
           <div className="max-h-[75vh] space-y-6 overflow-y-auto">
-            {groups.map((g) => {
+            {visibleGroups.map((g) => {
               const store = stores.find((s) => s.channelAccount === g.mall)!
               const channelLabel = store.channel === 'cafe24' ? '카페24' : '스마트스토어'
               const failed = allCatalogs.data?.failed.includes(g.mall)
@@ -340,8 +376,10 @@ export function ProductInfoTab({ brandId, stores }: { brandId: string; stores: S
                       ) : g.rows.length === 0 ? (
                         <tr>
                           <td colSpan={COLS} className="py-3 text-center text-muted-foreground">
-                            {searching || total > 0 ? (
-                              '검색 결과 없음'
+                            {total > 0 && unmappedOnly && !searching ? (
+                              '상품구분 미지정 상품이 없습니다'
+                            ) : filtered || total > 0 ? (
+                              '조건에 맞는 상품 없음'
                             ) : (
                               <>
                                 상품이 없습니다. <b>[{channelLabel} 상품 불러오기]</b> 버튼을 눌러 최신 목록을 받아오세요.

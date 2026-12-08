@@ -22,3 +22,17 @@ export function groupSearchResults<T extends Searchable>(
     return { mall, rows: nq ? rows.filter((r) => matchProduct(r, nq)) : rows }
   })
 }
+
+// 상품정보 탭 보기 필터 — 몰 선택('all' = 전체) + 상품구분 미지정만
+export function applyViewFilters<T extends Searchable>(
+  groups: { mall: string; rows: T[] }[],
+  opts: { mall: string; unmappedOnly: boolean; currentByProductNo: Record<string, string> }
+): { mall: string; rows: T[] }[] {
+  return groups
+    .filter((g) => opts.mall === 'all' || g.mall === opts.mall)
+    .map((g) =>
+      opts.unmappedOnly
+        ? { mall: g.mall, rows: g.rows.filter((r) => opts.currentByProductNo[r.productNo] === undefined) }
+        : g
+    )
+}

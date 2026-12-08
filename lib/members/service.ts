@@ -95,9 +95,12 @@ export async function createMember(input: NewMemberInput): Promise<Result<{ id: 
       .from('brand_users')
       .insert(checked.value.map((brandId) => ({ brand_id: brandId, user_id: newId, role: 'member' })))
     if (linkErr) {
-      // 반쯤 만들어진 회원이 남지 않도록 롤백
-      await admin.auth.admin.deleteUser(newId)
-      return { ok: false, status: 500, error: `브랜드 지정 실패: ${linkErr.message}` }
+      // 반쯤 만들어진 회원이 남지 않도록 롤백 — 롤백도 실패하면 관리자에게 알림
+      const { error: rollbackErr } = await admin.auth.admin.deleteUser(newId)
+      const suffix = rollbackErr
+        ? ` (생성된 계정 삭제도 실패했습니다 — 회원 목록에서 ${input.email} 계정을 직접 삭제하세요)`
+        : ''
+      return { ok: false, status: 500, error: `브랜드 지정 실패: ${linkErr.message}${suffix}` }
     }
   }
   return { ok: true, id: newId }
@@ -109,17 +112,14 @@ export async function updateMember(
 ): Promise<Result> {
   const target = await findUser(userId)
   if (!target) return { ok: false, status: 404, error: '회원을 찾을 수 없습니다' }
-  const admin = createAdminClient()
 
+  // 1) 모든 검증을 쓰기보다 먼저 — 일부만 반영되는 상태를 만들지 않음
+  let name: string | null = null
   if (input.name !== undefined) {
-    const name = typeof input.name === 'string' ? input.name.trim() : ''
+    name = typeof input.name === 'string' ? input.name.trim() : ''
     if (!name) return { ok: false, status: 400, error: '이름을 입력해주세요' }
-    const { error } = await admin.auth.admin.updateUserById(userId, {
-      user_metadata: { ...target.user_metadata, name },
-    })
-    if (error) return { ok: false, status: 500, error: error.message }
   }
-
+  let brandIds: string[] | null = null
   if (input.brandIds !== undefined) {
     if (isSuperAdmin(target.email)) {
       return { ok: false, status: 400, error: '관리자는 모든 브랜드에 접근합니다' }
@@ -127,14 +127,26 @@ export async function updateMember(
     const brands = await loadBrands()
     const checked = validateBrandIds(input.brandIds, brands.map((b) => b.id))
     if (!checked.ok) return { ok: false, status: 400, error: checked.error }
+    brandIds = checked.value
+  }
 
+  // 2) 쓰기
+  const admin = createAdminClient()
+  if (name !== null) {
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+      user_metadata: { ...target.user_metadata, name },
+    })
+    if (error) return { ok: false, status: 500, error: error.message }
+  }
+
+  if (brandIds !== null) {
     const { data: current, error: curErr } = await admin
       .from('brand_users')
       .select('brand_id')
       .eq('user_id', userId)
     if (curErr) return { ok: false, status: 500, error: curErr.message }
 
-    const { add, remove } = diffBrandIds((current ?? []).map((r) => r.brand_id), checked.value)
+    const { add, remove } = diffBrandIds((current ?? []).map((r) => r.brand_id), brandIds)
     if (add.length > 0) {
       const { error } = await admin
         .from('brand_users')
@@ -156,13 +168,14 @@ export async function updateMember(
 export async function resetPassword(userId: string, password: unknown): Promise<Result> {
   const pwError = validatePassword(password)
   if (pwError) return { ok: false, status: 400, error: pwError }
+  const target = await findUser(userId)
+  if (!target) return { ok: false, status: 404, error: '회원을 찾을 수 없습니다' }
+  if (isSuperAdmin(target.email)) {
+    return { ok: false, status: 400, error: '관리자 비밀번호는 본인이 직접 변경하세요' }
+  }
   const admin = createAdminClient()
   const { error } = await admin.auth.admin.updateUserById(userId, { password: password as string })
-  if (error) {
-    return /not found/i.test(error.message)
-      ? { ok: false, status: 404, error: '회원을 찾을 수 없습니다' }
-      : { ok: false, status: 500, error: error.message }
-  }
+  if (error) return { ok: false, status: 500, error: error.message }
   return { ok: true }
 }
 
@@ -183,10 +196,15 @@ export async function deleteMember(userId: string, actorId: string): Promise<Res
   )
   if (reason) return { ok: false, status: 400, error: reason }
 
-  // order-manager(CRA) 시절 profiles 행이 auth.users를 참조하면 삭제가 막히므로 먼저 정리
-  await admin.from('profiles').delete().eq('id', userId)
+  // order-manager(CRA) 시절 profiles 행이 auth.users를 참조하면 삭제가 막히므로 먼저 정리.
+  // 계정 삭제가 실패하면 지웠던 profiles 행을 되돌려 반쯤 삭제된 상태를 남기지 않는다.
+  const { data: profile } = await admin.from('profiles').select('*').eq('id', userId).maybeSingle()
+  if (profile) await admin.from('profiles').delete().eq('id', userId)
 
   const { error } = await admin.auth.admin.deleteUser(userId)
-  if (error) return { ok: false, status: 500, error: error.message }
+  if (error) {
+    if (profile) await admin.from('profiles').insert(profile)
+    return { ok: false, status: 500, error: `계정 삭제 실패: ${error.message}` }
+  }
   return { ok: true }
 }

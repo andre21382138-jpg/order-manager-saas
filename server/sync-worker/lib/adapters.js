@@ -716,6 +716,9 @@ const smartstoreAdapter = {
           is_new: isNew,
           total_qty: o.items.reduce((s, it) => s + Number(it.quantity ?? 0), 0) || 1,
           inflow_path: o.inflow_path,
+          // 일별 매출(get_daily_orders)은 payment_amount 기준 — 스마트스토어는 주문 금액과 동일하게
+          payment_amount: isCancelled ? o.initial_amount : o.actual_amount,
+          payment_date: o.order_date || null,
           note: `${channelAccount} 자동수집`,
         }
       })

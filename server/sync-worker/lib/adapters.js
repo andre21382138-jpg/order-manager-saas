@@ -7,6 +7,7 @@ const crypto = require('crypto')
 const { normalizeInflowPath } = require('./inflow')
 const { decodeBody } = require('./http-body')
 const { pickClaimDate } = require('./claim')
+const { naverPayAmount, customerPaidAmount } = require('./cafe24-amount')
 
 function yesterdayKST() {
   const d = new Date(Date.now() + 9 * 60 * 60 * 1000 - 86400000)
@@ -329,14 +330,12 @@ const cafe24Adapter = {
         const originalAmount = Number(amountSource?.order_price_amount ?? 0)
         const pointsSpent = Number(amountSource?.points_spent_amount ?? 0)
         const creditsSpent = Number(amountSource?.credits_spent_amount ?? 0)
-        const isNaverPay = !isCancelled && o.order_place_id === 'NCHECKOUT'
-        const naverPoint = isNaverPay
-          ? (Number(o.naver_point ?? 0) || Math.max(0, originalAmount - rawPayment))
-          : 0
+        // 매출 기준 (A): 고객이 낸 돈 = 결제금액 + 네이버페이 결제분 (적립금·예치금은 할인 — points/credits 칸에 별도 저장)
+        const naverPoint = naverPayAmount(o, originalAmount, rawPayment, isCancelled)
 
         const totalAmount = hasPartialRefund
           ? partialNet
-          : rawPayment + pointsSpent + creditsSpent + naverPoint
+          : customerPaidAmount({ rawPayment, naverPay: naverPoint })
 
         const memberId = o.member_id ? String(o.member_id) : null
         const isNew = o.first_order === 'T'
@@ -366,7 +365,7 @@ const cafe24Adapter = {
           date: o.order_date ?? null,
           payment_date: paymentDate,
           refund_date: refundDate,
-          total_amount: totalAmount,           // 결제합계 (현금+적립+예치+네이버)
+          total_amount: totalAmount,           // 실제 결제금액 (결제금액 + 네이버페이, 적립금·예치금 제외)
           payment_amount: rawPayment,          // 실결제금액 (현금/카드)
           points_amount: pointsSpent,          // 사용 적립금
           credits_amount: creditsSpent,        // 사용 예치금

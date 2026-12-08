@@ -92,7 +92,7 @@ export function DailyOrdersTable({
       <CardHeader className="gap-2">
         <CardTitle className="text-base">📅 일별 매출</CardTitle>
         <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted-foreground">
-          <span className="font-medium">매출 산정에 포함:</span>
+          <span className="font-medium">실제 결제금액(네이버페이 포함)에 추가:</span>
           <Checkbox
             checked={inclusion.points}
             onChange={(v) => setInclusion((s) => ({ ...s, points: v }))}
@@ -102,11 +102,6 @@ export function DailyOrdersTable({
             checked={inclusion.credits}
             onChange={(v) => setInclusion((s) => ({ ...s, credits: v }))}
             label="예치금"
-          />
-          <Checkbox
-            checked={inclusion.naver}
-            onChange={(v) => setInclusion((s) => ({ ...s, naver: v }))}
-            label="네이버포인트"
           />
           <Button
             type="button"

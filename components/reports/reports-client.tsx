@@ -10,6 +10,7 @@ import { createBrowserClient } from '@/lib/supabase/client'
 import { getSettlementReport, type DateRange } from '@/lib/queries/reports'
 import { SettlementTable } from './settlement-table'
 import { AdGroupDetailModal } from './ad-group-detail-modal'
+import { CategoryProductsModal } from './category-products-modal'
 
 export type Store = {
   channel: 'cafe24' | 'smartstore'
@@ -116,6 +117,7 @@ function DateFilter({
 export function ReportsClient({ brandId, stores, activeMall, range }: Props) {
   const supabase = createBrowserClient()
   const [detailCategory, setDetailCategory] = useState<{ id: string; name: string } | null>(null)
+  const [productsCategory, setProductsCategory] = useState<{ id: string | null; name: string } | null>(null)
 
   const settlement = useSWR(
     ['settlement', brandId, activeMall, range.from, range.to],
@@ -173,7 +175,18 @@ export function ReportsClient({ brandId, stores, activeMall, range }: Props) {
         rows={settlement.data ?? []}
         isLoading={settlement.isLoading}
         onDetailClick={(id, name) => setDetailCategory({ id, name })}
+        onCategoryClick={(id, name) => setProductsCategory({ id, name })}
       />
+
+      {productsCategory && (
+        <CategoryProductsModal
+          brandId={brandId}
+          mall={activeMall}
+          range={range}
+          category={productsCategory}
+          onClose={() => setProductsCategory(null)}
+        />
+      )}
 
       {detailCategory && (
         <AdGroupDetailModal

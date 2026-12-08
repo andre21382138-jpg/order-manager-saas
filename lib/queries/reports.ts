@@ -188,3 +188,40 @@ export async function getCategoryKeywordDetails(
   }
   return all
 }
+
+export type CategoryProductSaleRow = {
+  mallType: string
+  productNo: string | null
+  productName: string
+  optionValue: string | null
+  qty: number
+  amount: number
+}
+
+// 결산조회 상품구분 팝업 — categoryId null = 미분류 (060)
+export async function getCategoryProductSales(
+  supabase: SupabaseClient,
+  brandId: string,
+  mall: string,
+  range: DateRange,
+  categoryId: string | null
+): Promise<CategoryProductSaleRow[]> {
+  const { data, error } = await supabase.rpc('get_category_product_sales', {
+    p_brand_id: brandId,
+    p_mall: mall,
+    p_from: range.from,
+    p_to: range.to,
+    p_category_id: categoryId,
+  })
+  if (error) throw new Error(`상품구분 상품별 판매 조회 실패: ${error.message}`)
+  return (data ?? []).map(
+    (r: { mall_type: string; product_no: string | null; product_name: string | null; option_value: string | null; qty: number | string; amount: number | string }) => ({
+      mallType: r.mall_type,
+      productNo: r.product_no,
+      productName: r.product_name ?? '상품',
+      optionValue: r.option_value,
+      qty: toNum(r.qty),
+      amount: toNum(r.amount),
+    })
+  )
+}

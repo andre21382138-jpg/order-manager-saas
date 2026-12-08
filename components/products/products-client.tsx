@@ -91,7 +91,7 @@ export function ProductsClient({ brandId, stores, activeMall, activeChannel }: P
 
       {/* 탭 컨텐츠 */}
       {tab === 'info' && (
-        <ProductInfoTab brandId={brandId} mall={activeMall} channel={activeChannel} />
+        <ProductInfoTab brandId={brandId} mall={activeMall} channel={activeChannel} stores={stores} />
       )}
       {tab === 'category' && (
         <CategoryTab brandId={brandId} mall={activeMall} channel={activeChannel} />

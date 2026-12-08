@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@/lib/supabase/client'
@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ProductCostEditor } from './product-cost-editor'
 import { getCatalogProducts, type CatalogProductRow } from '@/lib/queries/products'
+import { groupSearchResults, normalizeQuery } from '@/lib/products/search'
+import type { Store } from './products-client'
 
 type SyncStatus = {
   latest: {
@@ -38,18 +40,69 @@ function fmtKstTime(iso: string | null): string {
   return kst.toISOString().slice(0, 19).replace('T', ' ') + ' KST'
 }
 
+// 검색 시 모든 몰 catalog 로드 — 한 몰이 실패해도 나머지는 표시
+async function loadAllCatalogs(
+  supabase: ReturnType<typeof createBrowserClient>,
+  brandId: string,
+  malls: string[]
+): Promise<{ catalogs: Record<string, CatalogProductRow[]>; failed: string[] }> {
+  const results = await Promise.allSettled(malls.map((m) => getCatalogProducts(supabase, brandId, m)))
+  const catalogs: Record<string, CatalogProductRow[]> = {}
+  const failed: string[] = []
+  results.forEach((r, i) => {
+    if (r.status === 'fulfilled') catalogs[malls[i]] = r.value
+    else failed.push(malls[i])
+  })
+  return { catalogs, failed }
+}
+
+function ProductRows({ rows }: { rows: CatalogProductRow[] }) {
+  return (
+    <>
+      {rows.map((r) => (
+        <tr key={r.catalogProductId} className="border-b">
+          <td className="whitespace-nowrap py-2 pr-4 font-mono text-xs">{r.productNo}</td>
+          <td className="py-2 pr-4">{r.productName}</td>
+          <td className="whitespace-nowrap py-2 pr-4 text-right">{fmtWon(r.price)}</td>
+          <td className="whitespace-nowrap py-2 pr-4 text-right">
+            <ProductCostEditor productId={r.catalogProductId} initialCost={r.cost} />
+          </td>
+        </tr>
+      ))}
+    </>
+  )
+}
+
+function TableHead() {
+  return (
+    <thead className="sticky top-0 bg-background">
+      <tr className="border-b text-left text-muted-foreground">
+        <th className="whitespace-nowrap py-2 pr-4">상품코드</th>
+        <th className="whitespace-nowrap py-2 pr-4">상품명</th>
+        <th className="whitespace-nowrap py-2 pr-4 text-right">판매가</th>
+        <th className="whitespace-nowrap py-2 pr-4 text-right">원가</th>
+      </tr>
+    </thead>
+  )
+}
+
 export function ProductInfoTab({
   brandId,
   mall,
   channel,
+  stores,
 }: {
   brandId: string
   mall: string
   channel: 'cafe24' | 'smartstore' | null
+  stores: Store[]
 }) {
   const router = useRouter()
   const supabase = createBrowserClient()
   const [running, setRunning] = useState(false)
+  const [query, setQuery] = useState('')
+  const searching = normalizeQuery(query) !== ''
+  const allMalls = useMemo(() => stores.map((s) => s.channelAccount), [stores])
 
   const status = useSWR(
     channel ? ['product-sync-status', brandId, mall] : null,
@@ -60,6 +113,15 @@ export function ProductInfoTab({
   const catalog = useSWR(
     channel ? ['catalog-products', brandId, mall] : null,
     () => getCatalogProducts(supabase, brandId, mall)
+  )
+
+  const allCatalogs = useSWR(
+    searching ? ['catalog-products-all', brandId, allMalls.join('|')] : null,
+    () => loadAllCatalogs(supabase, brandId, allMalls)
+  )
+  const groups = useMemo(
+    () => groupSearchResults(allMalls, allCatalogs.data?.catalogs ?? {}, query),
+    [allMalls, allCatalogs.data, query]
   )
 
   const latest = status.data?.latest ?? null
@@ -124,7 +186,20 @@ export function ProductInfoTab({
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <CardTitle className="text-base">상품 정보 ({rows.length}개)</CardTitle>
+          <div className="flex flex-wrap items-center gap-3">
+            <CardTitle className="text-base">
+              {searching
+                ? `상품 정보 — 검색 ${groups.reduce((n, g) => n + g.rows.length, 0)}개 (전체 몰)`
+                : `상품 정보 (${rows.length}개)`}
+            </CardTitle>
+            <input
+              type="search"
+              placeholder="상품명 / 코드 검색 (전체 몰)"
+              className="w-56 rounded-md border border-input bg-background px-3 py-1 text-sm"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
             {latest && (
               <span>
@@ -146,16 +221,44 @@ export function ProductInfoTab({
             직전 업데이트 실패: {latest.error_message}
           </div>
         )}
+        {searching ? (
+          <div className="max-h-[70vh] space-y-6 overflow-y-auto">
+            {allCatalogs.isLoading && (
+              <p className="py-4 text-center text-sm text-muted-foreground">전체 몰 상품 불러오는 중...</p>
+            )}
+            {!allCatalogs.isLoading &&
+              groups.map((g) => (
+                <section key={g.mall}>
+                  <h3 className="mb-1 text-sm font-semibold">
+                    ■ {g.mall} ({g.rows.length}개)
+                  </h3>
+                  <table className="w-full text-sm">
+                    <TableHead />
+                    <tbody>
+                      {allCatalogs.data?.failed.includes(g.mall) ? (
+                        <tr>
+                          <td colSpan={4} className="py-3 text-center text-red-700">
+                            이 몰의 상품을 불러오지 못했습니다
+                          </td>
+                        </tr>
+                      ) : g.rows.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-3 text-center text-muted-foreground">
+                            검색 결과 없음
+                          </td>
+                        </tr>
+                      ) : (
+                        <ProductRows rows={g.rows} />
+                      )}
+                    </tbody>
+                  </table>
+                </section>
+              ))}
+          </div>
+        ) : (
         <div className="max-h-[70vh] overflow-y-auto">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-background">
-              <tr className="border-b text-left text-muted-foreground">
-                <th className="whitespace-nowrap py-2 pr-4">상품코드</th>
-                <th className="whitespace-nowrap py-2 pr-4">상품명</th>
-                <th className="whitespace-nowrap py-2 pr-4 text-right">판매가</th>
-                <th className="whitespace-nowrap py-2 pr-4 text-right">원가</th>
-              </tr>
-            </thead>
+            <TableHead />
             <tbody>
               {catalog.isLoading && (
                 <tr>
@@ -171,19 +274,11 @@ export function ProductInfoTab({
                   </td>
                 </tr>
               )}
-              {rows.map((r: CatalogProductRow) => (
-                <tr key={r.productNo} className="border-b">
-                  <td className="whitespace-nowrap py-2 pr-4 font-mono text-xs">{r.productNo}</td>
-                  <td className="py-2 pr-4">{r.productName}</td>
-                  <td className="whitespace-nowrap py-2 pr-4 text-right">{fmtWon(r.price)}</td>
-                  <td className="whitespace-nowrap py-2 pr-4 text-right">
-                    <ProductCostEditor productId={r.catalogProductId} initialCost={r.cost} />
-                  </td>
-                </tr>
-              ))}
+              <ProductRows rows={rows} />
             </tbody>
           </table>
         </div>
+        )}
       </CardContent>
     </Card>
   )

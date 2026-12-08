@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs')
 const crypto = require('crypto')
 const { normalizeInflowPath } = require('./inflow')
 const { decodeBody } = require('./http-body')
+const { pickClaimDate } = require('./claim')
 
 function yesterdayKST() {
   const d = new Date(Date.now() + 9 * 60 * 60 * 1000 - 86400000)
@@ -654,6 +655,7 @@ const smartstoreAdapter = {
           canceled: 'F',
           first_order: order.firstOrderYn === 'Y' ? 'T' : 'F',
           inflow_path: null,
+          refund_date: null,
           actual_amount: 0,
           initial_amount: 0,
           actual_original: 0,
@@ -665,6 +667,11 @@ const smartstoreAdapter = {
       const grp = orderMap.get(orderId)
       // 유입경로는 주문 단위 — 첫 번째 유효 값
       if (!grp.inflow_path) grp.inflow_path = normalizeInflowPath(po.inflowPath)
+      // 취소·반품 완료일 → refund_date (가장 늦은 날짜)
+      if (isCancelled) {
+        const claimDate = pickClaimDate(detail.content)
+        if (claimDate && (!grp.refund_date || claimDate > grp.refund_date)) grp.refund_date = claimDate
+      }
       const qty = Number(po.quantity || 1)
       const unitPrice = Number(po.unitPrice || 0)
       const totalPayAmt = Number(po.totalPaymentAmount || 0)
@@ -719,6 +726,8 @@ const smartstoreAdapter = {
           // 일별 매출(get_daily_orders)은 payment_amount 기준 — 스마트스토어는 주문 금액과 동일하게
           payment_amount: isCancelled ? o.initial_amount : o.actual_amount,
           payment_date: o.order_date || null,
+          // KPI는 환불일 기준으로 취소 금액을 차감 — 취소일 정보가 없으면 주문일로
+          refund_date: isCancelled ? (o.refund_date || o.order_date || null) : null,
           note: `${channelAccount} 자동수집`,
         }
       })

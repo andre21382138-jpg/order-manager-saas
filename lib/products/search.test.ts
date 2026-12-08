@@ -36,8 +36,11 @@ describe('groupSearchResults', () => {
       { mall: '브랜드스토어', rows: [] },
     ])
   })
-  it('빈/공백 검색어면 빈 배열', () => {
-    expect(groupSearchResults(['자사몰'], catalogs, '   ')).toEqual([])
+  it('빈/공백 검색어면 몰별 전체 목록', () => {
+    expect(groupSearchResults(['자사몰', '브랜드스토어'], catalogs, '   ')).toEqual([
+      { mall: '자사몰', rows: catalogs['자사몰'] },
+      { mall: '브랜드스토어', rows: catalogs['브랜드스토어'] },
+    ])
   })
   it('catalog 미로딩 몰은 빈 결과', () => {
     expect(groupSearchResults(['없는몰'], catalogs, '산양유')).toEqual([{ mall: '없는몰', rows: [] }])

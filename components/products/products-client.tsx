@@ -34,8 +34,8 @@ export function ProductsClient({ brandId, stores, activeMall, activeChannel }: P
 
   return (
     <div className="space-y-4">
-      {/* 스토어 선택 */}
-      <div className="flex flex-wrap gap-2 border-b pb-2">
+      {/* 스토어 선택 — 상품정보 탭은 전체 몰을 함께 보여 주므로 숨김 */}
+      <div className={cn('flex flex-wrap gap-2 border-b pb-2', tab === 'info' && 'hidden')}>
         {stores.map((s) => {
           const active = s.channelAccount === activeMall
           const href = `/brands/${brandId}/products?mall=${encodeURIComponent(s.channelAccount)}`
@@ -91,7 +91,7 @@ export function ProductsClient({ brandId, stores, activeMall, activeChannel }: P
 
       {/* 탭 컨텐츠 */}
       {tab === 'info' && (
-        <ProductInfoTab brandId={brandId} mall={activeMall} channel={activeChannel} stores={stores} />
+        <ProductInfoTab brandId={brandId} stores={stores} />
       )}
       {tab === 'category' && (
         <CategoryTab brandId={brandId} mall={activeMall} channel={activeChannel} />

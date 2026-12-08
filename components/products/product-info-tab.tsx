@@ -128,49 +128,107 @@ function TableHead({ rows, sel }: { rows: CatalogProductRow[]; sel: Selection })
   )
 }
 
-export function ProductInfoTab({
+function statusLabel(s: string | undefined): string {
+  switch (s) {
+    case 'pending':
+      return '대기 중'
+    case 'running':
+      return '진행 중'
+    case 'completed':
+      return '완료'
+    case 'failed':
+      return '실패'
+    default:
+      return s ?? ''
+  }
+}
+
+// 몰별 "상품 불러오기" — 최근 업데이트 상태 + 버튼 (몰마다 따로 동기화)
+function MallSyncControl({
   brandId,
-  mall,
-  channel,
-  stores,
+  store,
+  onCompleted,
 }: {
   brandId: string
-  mall: string
-  channel: 'cafe24' | 'smartstore' | null
-  stores: Store[]
+  store: Store
+  onCompleted: () => void
 }) {
+  const mall = store.channelAccount
+  const [running, setRunning] = useState(false)
+  const status = useSWR(
+    ['product-sync-status', brandId, mall],
+    () => fetchSyncStatus(brandId, mall),
+    { refreshInterval: running ? 3000 : 0 }
+  )
+  const latest = status.data?.latest ?? null
+
+  useEffect(() => {
+    if (!latest) return
+    if (latest.status === 'pending' || latest.status === 'running') {
+      setRunning(true)
+    } else if (running && (latest.status === 'completed' || latest.status === 'failed')) {
+      setRunning(false)
+      onCompleted()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latest?.status])
+
+  async function triggerSync() {
+    const res = await fetch(`/api/brands/${brandId}/products-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mall }),
+    })
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}))
+      alert(j.error ?? 'sync 요청 실패')
+      return
+    }
+    setRunning(true)
+    status.mutate()
+  }
+
+  const channelLabel = store.channel === 'cafe24' ? '카페24' : '스마트스토어'
+  const inProgress = running || latest?.status === 'pending' || latest?.status === 'running'
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      {latest && (
+        <span>
+          최근 업데이트: {fmtKstTime(latest.completed_at ?? latest.started_at ?? latest.created_at)} ·{' '}
+          <span className={latest.status === 'failed' ? 'text-red-700' : ''}>{statusLabel(latest.status)}</span>
+          {latest.status === 'failed' && latest.error_message && (
+            <span className="text-red-700"> ({latest.error_message})</span>
+          )}
+        </span>
+      )}
+      <Button size="sm" variant="outline" onClick={triggerSync} disabled={inProgress}>
+        {inProgress ? '🔄 불러오는 중...' : `🔄 ${channelLabel} 상품 불러오기`}
+      </Button>
+    </div>
+  )
+}
+
+export function ProductInfoTab({ brandId, stores }: { brandId: string; stores: Store[] }) {
   const router = useRouter()
   const supabase = createBrowserClient()
-  const [running, setRunning] = useState(false)
   const [query, setQuery] = useState('')
   const searching = normalizeQuery(query) !== ''
   const allMalls = useMemo(() => stores.map((s) => s.channelAccount), [stores])
 
-  const status = useSWR(
-    channel ? ['product-sync-status', brandId, mall] : null,
-    () => fetchSyncStatus(brandId, mall),
-    { refreshInterval: running ? 3000 : 0 }
-  )
-
-  const catalog = useSWR(
-    channel ? ['catalog-products', brandId, mall] : null,
-    () => getCatalogProducts(supabase, brandId, mall)
-  )
-
-  const allCatalogs = useSWR(
-    searching ? ['catalog-products-all', brandId, allMalls.join('|')] : null,
-    () => loadAllCatalogs(supabase, brandId, allMalls)
+  // 항상 전체 몰 상품을 몰별 섹션으로 표시 (검색 시 각 섹션 안에서 필터)
+  const allCatalogs = useSWR(['catalog-products-all', brandId, allMalls.join('|')], () =>
+    loadAllCatalogs(supabase, brandId, allMalls)
   )
   const groups = useMemo(
     () => groupSearchResults(allMalls, allCatalogs.data?.catalogs ?? {}, query),
     [allMalls, allCatalogs.data, query]
   )
+  const shownTotal = groups.reduce((n, g) => n + g.rows.length, 0)
 
   // 상품구분 일괄 지정 — 선택은 검색어를 바꿔도 유지
   const { mutate: globalMutate } = useSWRConfig()
-  const mappings = useSWR(channel ? ['category-mappings-all', brandId] : null, () =>
-    fetchCategoryMappings(brandId)
-  )
+  const mappings = useSWR(['category-mappings-all', brandId], () => fetchCategoryMappings(brandId))
   const [selected, setSelected] = useState<Record<string, SelectedProduct>>({})
   const [assignOpen, setAssignOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -207,103 +265,28 @@ export function ProductInfoTab({
     )
   }
 
-  const latest = status.data?.latest ?? null
-  useEffect(() => {
-    if (!latest) return
-    if (latest.status === 'pending' || latest.status === 'running') {
-      setRunning(true)
-    } else if (running && (latest.status === 'completed' || latest.status === 'failed')) {
-      setRunning(false)
-      catalog.mutate()
-      router.refresh()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [latest?.status])
-
-  async function triggerSync() {
-    const res = await fetch(`/api/brands/${brandId}/products-sync`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mall }),
-    })
-    if (!res.ok) {
-      const j = await res.json().catch(() => ({}))
-      alert(j.error ?? 'sync 요청 실패')
-      return
-    }
-    setRunning(true)
-    status.mutate()
-  }
-
-  if (!channel) {
-    return (
-      <Card>
-        <CardContent className="py-8 text-center text-sm text-muted-foreground">
-          지원되지 않는 스토어입니다.
-        </CardContent>
-      </Card>
-    )
-  }
-
-  const channelLabel = channel === 'cafe24' ? '카페24' : '스마트스토어'
-
-  const rows = catalog.data ?? []
-  const inProgress = running || latest?.status === 'pending' || latest?.status === 'running'
-
-  const statusLabel = (s: string | undefined): string => {
-    switch (s) {
-      case 'pending':
-        return '대기 중'
-      case 'running':
-        return '진행 중'
-      case 'completed':
-        return '완료'
-      case 'failed':
-        return '실패'
-      default:
-        return s ?? ''
-    }
+  function onSyncCompleted() {
+    allCatalogs.mutate()
+    router.refresh()
   }
 
   return (
     <Card>
       <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <CardTitle className="text-base">
-              {searching
-                ? `상품 정보 — 검색 ${groups.reduce((n, g) => n + g.rows.length, 0)}개 (전체 몰)`
-                : `상품 정보 (${rows.length}개)`}
-            </CardTitle>
-            <input
-              type="search"
-              placeholder="상품명 / 코드 검색 (전체 몰)"
-              className="w-56 rounded-md border border-input bg-background px-3 py-1 text-sm"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            {latest && (
-              <span>
-                최근 업데이트: {fmtKstTime(latest.completed_at ?? latest.started_at ?? latest.created_at)} ·{' '}
-                <span className={latest.status === 'failed' ? 'text-red-700' : ''}>
-                  {statusLabel(latest.status)}
-                </span>
-              </span>
-            )}
-            <Button size="sm" onClick={triggerSync} disabled={inProgress}>
-              {inProgress ? '🔄 불러오는 중...' : `🔄 ${channelLabel} 상품 불러오기`}
-            </Button>
-          </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <CardTitle className="text-base">
+            {searching ? `상품 정보 — 검색 ${shownTotal}개 (전체 몰)` : `상품 정보 — 전체 ${shownTotal.toLocaleString('ko-KR')}개`}
+          </CardTitle>
+          <input
+            type="search"
+            placeholder="상품명 / 코드 검색 (전체 몰)"
+            className="w-56 rounded-md border border-input bg-background px-3 py-1 text-sm"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </div>
       </CardHeader>
       <CardContent>
-        {latest?.status === 'failed' && (
-          <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-800">
-            직전 업데이트 실패: {latest.error_message}
-          </div>
-        )}
         {notice && (
           <div className="mb-3 flex items-center justify-between rounded-md border border-green-200 bg-green-50 p-2 text-sm text-green-800">
             <span>{notice}</span>
@@ -327,21 +310,28 @@ export function ProductInfoTab({
             onSaved={onAssigned}
           />
         )}
-        {searching ? (
-          <div className="max-h-[70vh] space-y-6 overflow-y-auto">
-            {allCatalogs.isLoading && (
-              <p className="py-4 text-center text-sm text-muted-foreground">전체 몰 상품 불러오는 중...</p>
-            )}
-            {!allCatalogs.isLoading &&
-              groups.map((g) => (
+        {allCatalogs.isLoading && (
+          <p className="py-4 text-center text-sm text-muted-foreground">전체 몰 상품 불러오는 중...</p>
+        )}
+        {!allCatalogs.isLoading && (
+          <div className="max-h-[75vh] space-y-6 overflow-y-auto">
+            {groups.map((g) => {
+              const store = stores.find((s) => s.channelAccount === g.mall)!
+              const channelLabel = store.channel === 'cafe24' ? '카페24' : '스마트스토어'
+              const failed = allCatalogs.data?.failed.includes(g.mall)
+              const total = allCatalogs.data?.catalogs[g.mall]?.length ?? 0
+              return (
                 <section key={g.mall}>
-                  <h3 className="mb-1 text-sm font-semibold">
-                    ■ {g.mall} ({g.rows.length}개)
-                  </h3>
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">
+                      ■ {g.mall} ({g.rows.length.toLocaleString('ko-KR')}개)
+                    </h3>
+                    <MallSyncControl brandId={brandId} store={store} onCompleted={onSyncCompleted} />
+                  </div>
                   <table className="w-full text-sm">
                     <TableHead rows={g.rows} sel={sel} />
                     <tbody>
-                      {allCatalogs.data?.failed.includes(g.mall) ? (
+                      {failed ? (
                         <tr>
                           <td colSpan={COLS} className="py-3 text-center text-red-700">
                             이 몰의 상품을 불러오지 못했습니다
@@ -350,7 +340,13 @@ export function ProductInfoTab({
                       ) : g.rows.length === 0 ? (
                         <tr>
                           <td colSpan={COLS} className="py-3 text-center text-muted-foreground">
-                            검색 결과 없음
+                            {searching || total > 0 ? (
+                              '검색 결과 없음'
+                            ) : (
+                              <>
+                                상품이 없습니다. <b>[{channelLabel} 상품 불러오기]</b> 버튼을 눌러 최신 목록을 받아오세요.
+                              </>
+                            )}
                           </td>
                         </tr>
                       ) : (
@@ -359,31 +355,9 @@ export function ProductInfoTab({
                     </tbody>
                   </table>
                 </section>
-              ))}
+              )
+            })}
           </div>
-        ) : (
-        <div className="max-h-[70vh] overflow-y-auto">
-          <table className="w-full text-sm">
-            <TableHead rows={rows} sel={sel} />
-            <tbody>
-              {catalog.isLoading && (
-                <tr>
-                  <td colSpan={COLS} className="py-4 text-center text-muted-foreground">
-                    불러오는 중...
-                  </td>
-                </tr>
-              )}
-              {!catalog.isLoading && rows.length === 0 && (
-                <tr>
-                  <td colSpan={COLS} className="py-4 text-center text-muted-foreground">
-                    상품이 없습니다. 위의 <b>[{channelLabel} 상품 불러오기]</b> 버튼을 눌러 {channelLabel}에서 최신 목록을 받아오세요.
-                  </td>
-                </tr>
-              )}
-              <ProductRows rows={rows} sel={sel} />
-            </tbody>
-          </table>
-        </div>
         )}
       </CardContent>
     </Card>

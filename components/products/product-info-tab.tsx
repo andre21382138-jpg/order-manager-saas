@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,6 +9,7 @@ import { ProductCostEditor } from './product-cost-editor'
 import { getCatalogProducts, type CatalogProductRow } from '@/lib/queries/products'
 import { groupSearchResults, normalizeQuery } from '@/lib/products/search'
 import type { Store } from './products-client'
+import { CategoryAssignDialog, type SelectedProduct } from './category-assign-dialog'
 
 type SyncStatus = {
   latest: {
@@ -56,13 +57,43 @@ async function loadAllCatalogs(
   return { catalogs, failed }
 }
 
-function ProductRows({ rows }: { rows: CatalogProductRow[] }) {
+type MappingsData = { byProductNo: Record<string, string>; names: string[] }
+
+async function fetchCategoryMappings(brandId: string): Promise<MappingsData> {
+  const r = await fetch(`/api/brands/${brandId}/category-mappings`)
+  if (!r.ok) throw new Error('상품구분 조회 실패')
+  const j = await r.json()
+  const byProductNo: Record<string, string> = {}
+  for (const m of j.mappings ?? []) byProductNo[m.productNo] = m.categoryName
+  return { byProductNo, names: (j.categories ?? []).map((c: { name: string }) => c.name) }
+}
+
+// 선택 상태·현재 상품구분을 표 행/머리글에 전달
+type Selection = {
+  selected: Record<string, SelectedProduct>
+  toggle: (r: CatalogProductRow) => void
+  setMany: (rows: CatalogProductRow[], checked: boolean) => void
+  currentByProductNo: Record<string, string>
+}
+
+const COLS = 6
+
+function ProductRows({ rows, sel }: { rows: CatalogProductRow[]; sel: Selection }) {
   return (
     <>
       {rows.map((r) => (
         <tr key={r.catalogProductId} className="border-b">
+          <td className="py-2 pr-2">
+            <input
+              type="checkbox"
+              aria-label={`${r.productName} 선택`}
+              checked={!!sel.selected[r.productNo]}
+              onChange={() => sel.toggle(r)}
+            />
+          </td>
           <td className="whitespace-nowrap py-2 pr-4 font-mono text-xs">{r.productNo}</td>
           <td className="py-2 pr-4">{r.productName}</td>
+          <td className="py-2 pr-4 text-xs text-muted-foreground">{sel.currentByProductNo[r.productNo] ?? '-'}</td>
           <td className="whitespace-nowrap py-2 pr-4 text-right">{fmtWon(r.price)}</td>
           <td className="whitespace-nowrap py-2 pr-4 text-right">
             <ProductCostEditor productId={r.catalogProductId} initialCost={r.cost} />
@@ -73,12 +104,23 @@ function ProductRows({ rows }: { rows: CatalogProductRow[] }) {
   )
 }
 
-function TableHead() {
+function TableHead({ rows, sel }: { rows: CatalogProductRow[]; sel: Selection }) {
+  const allChecked = rows.length > 0 && rows.every((r) => sel.selected[r.productNo])
   return (
     <thead className="sticky top-0 bg-background">
       <tr className="border-b text-left text-muted-foreground">
+        <th className="py-2 pr-2">
+          <input
+            type="checkbox"
+            aria-label="전체 선택"
+            disabled={rows.length === 0}
+            checked={allChecked}
+            onChange={() => sel.setMany(rows, !allChecked)}
+          />
+        </th>
         <th className="whitespace-nowrap py-2 pr-4">상품코드</th>
         <th className="whitespace-nowrap py-2 pr-4">상품명</th>
+        <th className="whitespace-nowrap py-2 pr-4">상품구분</th>
         <th className="whitespace-nowrap py-2 pr-4 text-right">판매가</th>
         <th className="whitespace-nowrap py-2 pr-4 text-right">원가</th>
       </tr>
@@ -123,6 +165,47 @@ export function ProductInfoTab({
     () => groupSearchResults(allMalls, allCatalogs.data?.catalogs ?? {}, query),
     [allMalls, allCatalogs.data, query]
   )
+
+  // 상품구분 일괄 지정 — 선택은 검색어를 바꿔도 유지
+  const { mutate: globalMutate } = useSWRConfig()
+  const mappings = useSWR(channel ? ['category-mappings-all', brandId] : null, () =>
+    fetchCategoryMappings(brandId)
+  )
+  const [selected, setSelected] = useState<Record<string, SelectedProduct>>({})
+  const [assignOpen, setAssignOpen] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const selectedList = Object.values(selected)
+  const sel: Selection = {
+    selected,
+    currentByProductNo: mappings.data?.byProductNo ?? {},
+    toggle: (r) =>
+      setSelected((prev) => {
+        const next = { ...prev }
+        if (next[r.productNo]) delete next[r.productNo]
+        else next[r.productNo] = { productNo: r.productNo, productName: r.productName }
+        return next
+      }),
+    setMany: (rows, checked) =>
+      setSelected((prev) => {
+        const next = { ...prev }
+        for (const r of rows) {
+          if (checked) next[r.productNo] = { productNo: r.productNo, productName: r.productName }
+          else delete next[r.productNo]
+        }
+        return next
+      }),
+  }
+
+  function onAssigned(message: string) {
+    setAssignOpen(false)
+    setSelected({})
+    setNotice(message)
+    mappings.mutate()
+    // 상품구분 탭 데이터도 갱신
+    globalMutate(
+      (key) => Array.isArray(key) && ['mappings-summary', 'mapped', 'unmapped'].includes(key[0] as string)
+    )
+  }
 
   const latest = status.data?.latest ?? null
   useEffect(() => {
@@ -221,6 +304,29 @@ export function ProductInfoTab({
             직전 업데이트 실패: {latest.error_message}
           </div>
         )}
+        {notice && (
+          <div className="mb-3 flex items-center justify-between rounded-md border border-green-200 bg-green-50 p-2 text-sm text-green-800">
+            <span>{notice}</span>
+            <button type="button" className="text-xs underline" onClick={() => setNotice(null)}>닫기</button>
+          </div>
+        )}
+        {selectedList.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border bg-slate-50 p-2 text-sm">
+            <span className="font-medium">선택 {selectedList.length}개</span>
+            <Button size="sm" onClick={() => setAssignOpen(true)}>상품구분 지정</Button>
+            <Button size="sm" variant="outline" onClick={() => setSelected({})}>선택 해제</Button>
+          </div>
+        )}
+        {assignOpen && (
+          <CategoryAssignDialog
+            brandId={brandId}
+            selected={selectedList}
+            currentByProductNo={mappings.data?.byProductNo ?? {}}
+            categoryNames={mappings.data?.names ?? []}
+            onClose={() => setAssignOpen(false)}
+            onSaved={onAssigned}
+          />
+        )}
         {searching ? (
           <div className="max-h-[70vh] space-y-6 overflow-y-auto">
             {allCatalogs.isLoading && (
@@ -233,22 +339,22 @@ export function ProductInfoTab({
                     ■ {g.mall} ({g.rows.length}개)
                   </h3>
                   <table className="w-full text-sm">
-                    <TableHead />
+                    <TableHead rows={g.rows} sel={sel} />
                     <tbody>
                       {allCatalogs.data?.failed.includes(g.mall) ? (
                         <tr>
-                          <td colSpan={4} className="py-3 text-center text-red-700">
+                          <td colSpan={COLS} className="py-3 text-center text-red-700">
                             이 몰의 상품을 불러오지 못했습니다
                           </td>
                         </tr>
                       ) : g.rows.length === 0 ? (
                         <tr>
-                          <td colSpan={4} className="py-3 text-center text-muted-foreground">
+                          <td colSpan={COLS} className="py-3 text-center text-muted-foreground">
                             검색 결과 없음
                           </td>
                         </tr>
                       ) : (
-                        <ProductRows rows={g.rows} />
+                        <ProductRows rows={g.rows} sel={sel} />
                       )}
                     </tbody>
                   </table>
@@ -258,23 +364,23 @@ export function ProductInfoTab({
         ) : (
         <div className="max-h-[70vh] overflow-y-auto">
           <table className="w-full text-sm">
-            <TableHead />
+            <TableHead rows={rows} sel={sel} />
             <tbody>
               {catalog.isLoading && (
                 <tr>
-                  <td colSpan={4} className="py-4 text-center text-muted-foreground">
+                  <td colSpan={COLS} className="py-4 text-center text-muted-foreground">
                     불러오는 중...
                   </td>
                 </tr>
               )}
               {!catalog.isLoading && rows.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="py-4 text-center text-muted-foreground">
+                  <td colSpan={COLS} className="py-4 text-center text-muted-foreground">
                     상품이 없습니다. 위의 <b>[{channelLabel} 상품 불러오기]</b> 버튼을 눌러 {channelLabel}에서 최신 목록을 받아오세요.
                   </td>
                 </tr>
               )}
-              <ProductRows rows={rows} />
+              <ProductRows rows={rows} sel={sel} />
             </tbody>
           </table>
         </div>

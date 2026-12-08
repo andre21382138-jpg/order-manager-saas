@@ -5,6 +5,7 @@ const https = require('https')
 const bcrypt = require('bcryptjs')
 const crypto = require('crypto')
 const { normalizeInflowPath } = require('./inflow')
+const { decodeBody } = require('./http-body')
 
 function yesterdayKST() {
   const d = new Date(Date.now() + 9 * 60 * 60 * 1000 - 86400000)
@@ -68,9 +69,10 @@ function httpsRequest(url, options = {}, body = null) {
       headers: options.headers || {},
     }
     const req = https.request(opts, (res) => {
-      let data = ''
-      res.on('data', (c) => (data += c))
+      const chunks = []
+      res.on('data', (c) => chunks.push(c))
       res.on('end', () => {
+        const data = decodeBody(chunks)
         let parsed
         try { parsed = JSON.parse(data) } catch { parsed = { _raw: data } }
         resolve({ status: res.statusCode, data: parsed })

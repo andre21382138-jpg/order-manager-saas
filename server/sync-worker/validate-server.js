@@ -3,6 +3,7 @@ const http = require('http')
 const https = require('https')
 const bcrypt = require('bcryptjs')
 const { createHmac } = require('crypto')
+const { decodeBody } = require('./lib/http-body')
 
 const PORT = Number(process.env.VALIDATE_PROXY_PORT || 3003)
 const TOKEN = process.env.VALIDATE_PROXY_TOKEN
@@ -23,9 +24,9 @@ function log(level, msg, extra) {
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let body = ''
-    req.on('data', (c) => { body += c })
-    req.on('end', () => resolve(body))
+    const chunks = []
+    req.on('data', (c) => { chunks.push(c) })
+    req.on('end', () => resolve(decodeBody(chunks)))
     req.on('error', reject)
   })
 }

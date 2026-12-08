@@ -355,6 +355,8 @@ const cafe24Adapter = {
           } else {
             refundDate = toDate(o.return_confirmed_date) || toDate(o.cancel_date)
           }
+          // 취소인데 환불일 정보가 전혀 없으면 결제일로 (KPI가 환불일 기준으로 취소 금액을 차감하므로 누락 방지)
+          if (!refundDate && isCancelled) refundDate = paymentDate
         }
 
         return {

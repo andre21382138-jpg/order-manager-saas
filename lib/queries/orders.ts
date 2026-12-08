@@ -65,6 +65,9 @@ function toNum(v: number | string | null | undefined): number {
   return 0
 }
 
+// 일별 매출 기본: 적립금·예치금·네이버포인트 미포함 → KPI 실제 결제금액과 같은 기준
+export const DEFAULT_DAILY_INCLUSION = { points: false, credits: false, naver: false } as const
+
 export type DailyRevenueInclusion = {
   points: boolean
   credits: boolean
@@ -163,7 +166,7 @@ export async function getDailyOrders(
   brandId: string,
   mall: string,
   range: DateRange,
-  inclusion: DailyRevenueInclusion = { points: true, credits: true, naver: true }
+  inclusion: DailyRevenueInclusion = DEFAULT_DAILY_INCLUSION
 ): Promise<DailyRow[]> {
   const { data, error } = await supabase.rpc('get_daily_orders', {
     p_brand_id: brandId,

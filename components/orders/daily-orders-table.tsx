@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { createBrowserClient } from '@/lib/supabase/client'
 import {
   getDailyOrders,
+  DEFAULT_DAILY_INCLUSION,
   type DailyRow,
   type VisitorDailyPoint,
   type DateRange,
@@ -60,20 +61,18 @@ export function DailyOrdersTable({
   range: DateRange
 }) {
   const supabase = createBrowserClient()
-  const [inclusion, setInclusion] = useState<DailyRevenueInclusion>({
-    points: true,
-    credits: true,
-    naver: true,
-  })
+  const [inclusion, setInclusion] = useState<DailyRevenueInclusion>({ ...DEFAULT_DAILY_INCLUSION })
   const [applied, setApplied] = useState<DailyRevenueInclusion>(inclusion)
 
   useEffect(() => {
-    setInclusion({ points: true, credits: true, naver: true })
-    setApplied({ points: true, credits: true, naver: true })
+    setInclusion({ ...DEFAULT_DAILY_INCLUSION })
+    setApplied({ ...DEFAULT_DAILY_INCLUSION })
   }, [brandId, mall, range.from, range.to])
 
   const isDefault =
-    applied.points && applied.credits && applied.naver
+    applied.points === DEFAULT_DAILY_INCLUSION.points &&
+    applied.credits === DEFAULT_DAILY_INCLUSION.credits &&
+    applied.naver === DEFAULT_DAILY_INCLUSION.naver
   const { data: swrData } = useSWR(
     ['daily-orders', brandId, mall, range.from, range.to, applied.points, applied.credits, applied.naver],
     () => getDailyOrders(supabase, brandId, mall, range, applied),

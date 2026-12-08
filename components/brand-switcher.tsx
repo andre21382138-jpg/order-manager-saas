@@ -18,9 +18,11 @@ type Brand = {
 export function BrandSwitcher({
   currentBrandId,
   brands,
+  canAddBrand = false,
 }: {
   currentBrandId: string | null
   brands: Brand[]
+  canAddBrand?: boolean
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -67,10 +69,14 @@ export function BrandSwitcher({
             {b.id === effectiveBrandId && <span>✓</span>}
           </DropdownMenuItem>
         ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.push('/brands/new')}>
-          + 브랜드 추가
-        </DropdownMenuItem>
+        {canAddBrand && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => router.push('/brands/new')}>
+              + 브랜드 추가
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

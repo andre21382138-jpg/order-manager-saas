@@ -1,9 +1,13 @@
 import { createServerClient } from '@/lib/supabase/server'
 import { Card, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
+import Link from 'next/link'
+import { buttonVariants } from '@/components/ui/button'
+import { isSuperAdmin } from '@/lib/auth/admin-emails'
 
 export default async function BrandsPage() {
   const supabase = await createServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  const isAdmin = isSuperAdmin(user?.email)
   const { data: brands } = await supabase
     .from('brands')
     .select('id, name, color')
@@ -14,11 +18,22 @@ export default async function BrandsPage() {
       <div className="p-4 md:p-6">
         <Card className="mx-auto max-w-md">
           <CardContent className="space-y-4 p-8 text-center">
-            <h2 className="text-lg font-semibold">브랜드가 없습니다</h2>
-            <p className="text-sm text-muted-foreground">
-              첫 브랜드를 추가하면 매체 연동과 데이터 수집을 시작할 수 있습니다.
-            </p>
-            <Button disabled>+ 브랜드 추가 (Plan 2에서 활성화)</Button>
+            {isAdmin ? (
+              <>
+                <h2 className="text-lg font-semibold">브랜드가 없습니다</h2>
+                <p className="text-sm text-muted-foreground">
+                  첫 브랜드를 추가하면 매체 연동과 데이터 수집을 시작할 수 있습니다.
+                </p>
+                <Link href="/brands/new" className={buttonVariants()}>
+                  + 브랜드 추가
+                </Link>
+              </>
+            ) : (
+              <>
+                <h2 className="text-lg font-semibold">담당 브랜드가 없습니다</h2>
+                <p className="text-sm text-muted-foreground">관리자에게 문의하세요.</p>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>

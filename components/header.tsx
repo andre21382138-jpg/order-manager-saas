@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase/server'
 import { Button } from '@/components/ui/button'
 import { BrandSwitcher } from '@/components/brand-switcher'
+import { isSuperAdmin } from '@/lib/auth/admin-emails'
 
 export async function Header({ currentBrandId }: { currentBrandId?: string }) {
   const supabase = await createServerClient()
@@ -11,6 +12,7 @@ export async function Header({ currentBrandId }: { currentBrandId?: string }) {
     .select('id, name, color')
     .order('created_at', { ascending: false })
   const brands = brandsData ?? []
+  const isAdmin = isSuperAdmin(user?.email)
 
   return (
     <header className="border-b border-slate-200 bg-white">
@@ -30,11 +32,21 @@ export async function Header({ currentBrandId }: { currentBrandId?: string }) {
               쇼핑몰 정산
             </Link>
             {brands.length > 0 && (
-              <BrandSwitcher currentBrandId={currentBrandId ?? null} brands={brands} />
+              <BrandSwitcher currentBrandId={currentBrandId ?? null} brands={brands} canAddBrand={isAdmin} />
             )}
           </div>
-          <div className="flex items-center gap-3 text-sm">
-            {user && <span className="text-muted-foreground">{user.email}</span>}
+          <div className="flex items-center gap-2 text-sm md:gap-3">
+            {user && <span className="hidden text-muted-foreground md:inline">{user.email}</span>}
+            {isAdmin && (
+              <Link href="/admin/members" className="whitespace-nowrap font-medium hover:underline">
+                회원 관리
+              </Link>
+            )}
+            {user && (
+              <Link href="/account/password" className="whitespace-nowrap text-muted-foreground hover:underline">
+                비밀번호 변경
+              </Link>
+            )}
             <form action="/api/auth/signout" method="post">
               <Button type="submit" variant="outline" size="sm">로그아웃</Button>
             </form>

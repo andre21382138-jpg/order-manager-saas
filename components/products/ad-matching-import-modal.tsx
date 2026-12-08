@@ -99,7 +99,7 @@ export function AdMatchingImportModal({
               <div className="font-medium">· 매핑 upsert: {result.upserted}건</div>
               {result.skippedNoAdGroup > 0 && (
                 <div className="text-muted-foreground">
-                  · 이 브랜드에 없는 광고그룹 스킵: {result.skippedNoAdGroup}건
+                  · 매칭 대상 아님 (광고그룹 없음): {result.skippedNoAdGroup}건
                 </div>
               )}
               {result.skippedEmpty > 0 && (

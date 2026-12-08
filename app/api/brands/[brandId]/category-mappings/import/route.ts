@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import * as XLSX from 'xlsx'
-import { createServerClient } from '@/lib/supabase/server'
+import { requireBrandAccess } from '@/lib/auth/guards'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 type ExcelRow = {
@@ -15,18 +15,8 @@ export async function POST(
 ) {
   const started = Date.now()
   const { brandId } = await ctx.params
-  const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-
-  const { data: brand } = await supabase
-    .from('brands')
-    .select('id, owner_id')
-    .eq('id', brandId)
-    .single()
-  if (!brand || brand.owner_id !== user.id) {
-    return NextResponse.json({ error: '브랜드를 찾을 수 없습니다' }, { status: 404 })
-  }
+  const access = await requireBrandAccess(brandId)
+  if ('response' in access) return access.response
 
   const form = await request.formData().catch(() => null)
   const file = form?.get('file')

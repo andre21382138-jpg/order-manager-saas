@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
 import { pickBrandColor } from '@/lib/brand-colors'
+import { requireSuperAdmin } from '@/lib/auth/guards'
 
 export async function POST(request: Request) {
+  // 브랜드 추가는 관리자 전용 (생성자 = owner)
+  const admin = await requireSuperAdmin()
+  if ('response' in admin) return admin.response
+  const { user } = admin
   const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-  }
 
   let payload: { name?: unknown }
   try {

@@ -4,6 +4,7 @@
 const https = require('https')
 const bcrypt = require('bcryptjs')
 const crypto = require('crypto')
+const { normalizeInflowPath } = require('./inflow')
 
 function yesterdayKST() {
   const d = new Date(Date.now() + 9 * 60 * 60 * 1000 - 86400000)
@@ -650,6 +651,7 @@ const smartstoreAdapter = {
           order_date: paymentDate,
           canceled: 'F',
           first_order: order.firstOrderYn === 'Y' ? 'T' : 'F',
+          inflow_path: null,
           actual_amount: 0,
           initial_amount: 0,
           actual_original: 0,
@@ -659,6 +661,8 @@ const smartstoreAdapter = {
       }
 
       const grp = orderMap.get(orderId)
+      // 유입경로는 주문 단위 — 첫 번째 유효 값
+      if (!grp.inflow_path) grp.inflow_path = normalizeInflowPath(po.inflowPath)
       const qty = Number(po.quantity || 1)
       const unitPrice = Number(po.unitPrice || 0)
       const totalPayAmt = Number(po.totalPaymentAmount || 0)
@@ -709,6 +713,7 @@ const smartstoreAdapter = {
           is_cancelled: isCancelled,
           is_new: isNew,
           total_qty: o.items.reduce((s, it) => s + Number(it.quantity ?? 0), 0) || 1,
+          inflow_path: o.inflow_path,
           note: `${channelAccount} 자동수집`,
         }
       })

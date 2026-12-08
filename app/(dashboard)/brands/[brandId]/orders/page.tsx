@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { OrdersPage } from '@/components/orders/orders-page'
 import { prevMonthRange } from '@/lib/dates/prev-month-range'
+import { getInflowRanking } from '@/lib/queries/inflow'
 import {
   getMallList,
   getOrdersKpis,
@@ -110,6 +111,19 @@ export default async function BrandOrdersPage({
   // visitors 매칭 있는 cafe24 mall에만 표시.
   const hasNewData = hasVisitors && kpis.newOrderRate !== null
 
+  // 스마트스토어 몰: 주문 유입경로별 매출 Top 10 (방문자 통계 API가 없어 주문 기준)
+  let inflow: Awaited<ReturnType<typeof getInflowRanking>> | null = null
+  if (mall !== 'all') {
+    const { data: cred } = await supabase
+      .from('brand_credentials')
+      .select('channel')
+      .eq('brand_id', brandId)
+      .eq('channel_account', mall)
+      .eq('status', 'active')
+      .maybeSingle()
+    if (cred?.channel === 'smartstore') inflow = await getInflowRanking(supabase, brandId, mall, range)
+  }
+
   return (
     <OrdersPage
       brand={brand}
@@ -122,6 +136,7 @@ export default async function BrandOrdersPage({
       visitors={visitors}
       traffic={traffic}
       hasVisitors={hasVisitors}
+      inflow={inflow}
       hasNewData={hasNewData}
       prevRange={prevRange}
       prevKpis={prevKpis}

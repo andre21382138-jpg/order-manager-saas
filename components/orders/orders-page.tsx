@@ -8,6 +8,8 @@ import { DailyOrdersTable } from './daily-orders-table'
 import { ProductRankingTable } from './product-ranking-table'
 import { VisitorStatsCard } from './visitor-stats-card'
 import { TrafficSourcesTable } from './traffic-sources-table'
+import { InflowRankingTable } from './inflow-ranking-table'
+import type { InflowRow } from '@/lib/queries/inflow'
 import { OrderLinesTab } from './order-lines-tab'
 import { AllMallsOverview } from './all-malls-overview'
 import type {
@@ -30,6 +32,7 @@ type Props = {
   visitors: VisitorRow
   traffic: TrafficRow[]
   hasVisitors: boolean
+  inflow: InflowRow[] | null
   hasNewData: boolean
   prevRange: DateRange
   prevKpis: OrderKpis
@@ -58,6 +61,7 @@ export function OrdersPage({
   visitors,
   traffic,
   hasVisitors,
+  inflow,
   hasNewData,
   prevRange,
   prevKpis,
@@ -135,6 +139,11 @@ export function OrdersPage({
               <section>
                 <ProductRankingTable data={products} prev={prevProducts} />
               </section>
+              {inflow && (
+                <section>
+                  <InflowRankingTable data={inflow} />
+                </section>
+              )}
               {hasVisitors && (
                 <section>
                   <div className="grid gap-4 md:grid-cols-2">

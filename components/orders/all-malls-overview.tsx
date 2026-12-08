@@ -37,10 +37,18 @@ type Props = {
   }[]
 }
 
+const RANKING_MALL_ORDER = ['브랜드스토어', '자사몰', '도깨비나라']
+function rankOrder(mall: string): number {
+  const i = RANKING_MALL_ORDER.indexOf(mall)
+  return i === -1 ? RANKING_MALL_ORDER.length : i
+}
+
 export function AllMallsOverview({ kpis, prevKpis, prevRange, perMallKpis }: Props) {
   const totalDelta = fmtDelta(kpis.finalRevenue, prevKpis.finalRevenue)
   const totalCurrent = kpis.finalRevenue
   const sortedMalls = [...perMallKpis].sort((a, b) => b.kpis.finalRevenue - a.kpis.finalRevenue)
+  // 판매순위 표 순서: 사용자 지정 순서 우선, 그 외 몰은 매출 순
+  const rankingMalls = [...sortedMalls].sort((a, b) => rankOrder(a.mall) - rankOrder(b.mall))
 
   return (
     <div className="space-y-6">
@@ -118,9 +126,9 @@ export function AllMallsOverview({ kpis, prevKpis, prevRange, perMallKpis }: Pro
         </CardContent>
       </Card>
 
-      {/* 쇼핑몰별 상품 판매 순위 (좌우 배치) */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {sortedMalls.map((row) => (
+      {/* 쇼핑몰별 상품 판매 순위 — 상품명이 잘리지 않게 위아래로 배치 */}
+      <div className="space-y-6">
+        {rankingMalls.map((row) => (
           <div key={`ranking-${row.mall}`} className="space-y-2">
             <h3 className="text-sm font-semibold text-muted-foreground">{row.mall}</h3>
             <ProductRankingTable data={row.products} prev={row.prevProducts} />

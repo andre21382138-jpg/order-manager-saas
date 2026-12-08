@@ -182,7 +182,7 @@ export function ProductRankingTable({
                   <tr key={`${r.product_name}-${i}`} className="border-b">
                     <td className="py-2 pr-4 font-medium">{i + 1}</td>
                     <td
-                      className="max-w-[220px] truncate py-2 pr-4"
+                      className="min-w-[16rem] break-words py-2 pr-4"
                       title={r.product_name}
                     >
                       {r.product_name}

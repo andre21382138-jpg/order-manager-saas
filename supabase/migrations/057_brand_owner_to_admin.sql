@@ -1,7 +1,7 @@
 -- 057: 브랜드 소유자를 관리자(ssakwon)로 통일 — 소유자 = 관리자, 나머지 = 담당자(brand_users)
 -- 보나데아/시크릿버진/인투메디의 owner였던 dami2022는 같은 브랜드의 담당자(member)로 유지.
 -- 데이터 변경만 (스키마 변경 없음). 설계: docs/superpowers/specs/2026-12-08-member-management-design.md
--- 2026-12-08 Supabase SQL Editor에서 수동 적용.
+-- 적용: Supabase SQL Editor에서 수동 실행 (실행 후 이 줄에 적용일 기록)
 
 BEGIN;
 

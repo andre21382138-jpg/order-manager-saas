@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { OrdersPage } from '@/components/orders/orders-page'
+import { prevMonthRange } from '@/lib/dates/prev-month-range'
 import {
   getMallList,
   getOrdersKpis,
@@ -16,11 +17,6 @@ function kstNow(): Date {
 }
 function ymd(d: Date): string {
   return d.toISOString().slice(0, 10)
-}
-function shiftMonth(dateStr: string, months: number): string {
-  const [y, m, d] = dateStr.split('-').map(Number)
-  const dt = new Date(Date.UTC(y, m - 1 + months, d))
-  return dt.toISOString().slice(0, 10)
 }
 function defaultRange(): DateRange {
   const now = kstNow()
@@ -66,10 +62,7 @@ export default async function BrandOrdersPage({
     ? malls[0]
     : (sp.mall && (sp.mall === 'all' || malls.includes(sp.mall)) ? sp.mall : 'all')
 
-  const prevRange: DateRange = {
-    from: shiftMonth(range.from, -1),
-    to: shiftMonth(range.to, -1),
-  }
+  const prevRange: DateRange = prevMonthRange(range)
 
   const isAllMultimall = mall === 'all' && malls.length >= 2
   const [kpis, daily, products, visitors, traffic, prevKpis, prevProducts, prevVisitors, prevTraffic] = await Promise.all([

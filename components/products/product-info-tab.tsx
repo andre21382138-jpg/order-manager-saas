@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import useSWR, { useSWRConfig } from 'swr'
+import useSWR from 'swr'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -226,7 +226,6 @@ export function ProductInfoTab({ brandId, stores }: { brandId: string; stores: S
   )
 
   // 상품구분 일괄 지정 — 선택은 검색어를 바꿔도 유지
-  const { mutate: globalMutate } = useSWRConfig()
   const mappings = useSWR(['category-mappings-all', brandId], () => fetchCategoryMappings(brandId))
   const [selected, setSelected] = useState<Record<string, SelectedProduct>>({})
   const [assignOpen, setAssignOpen] = useState(false)
@@ -273,10 +272,6 @@ export function ProductInfoTab({ brandId, stores }: { brandId: string; stores: S
     setSelected({})
     setNotice(message)
     mappings.mutate()
-    // 상품구분 탭 데이터도 갱신
-    globalMutate(
-      (key) => Array.isArray(key) && ['mappings-summary', 'mapped', 'unmapped'].includes(key[0] as string)
-    )
   }
 
   function onSyncCompleted() {

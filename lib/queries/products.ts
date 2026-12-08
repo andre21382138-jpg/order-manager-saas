@@ -9,23 +9,6 @@ export type ProductInfoRow = {
   cost: number | null
 }
 
-export type UnmappedProductRow = {
-  productNo: string
-  productName: string
-  price: number | null
-  recentQty: number
-  recentAmount: number
-}
-
-export type MappedProductRow = {
-  productNo: string
-  productName: string
-  price: number | null
-  categoryId: string
-  categoryName: string
-  adGroupNames: string
-}
-
 export type CatalogProductRow = {
   catalogProductId: string
   productNo: string
@@ -130,50 +113,6 @@ async function fetchAllPages<T>(
     if (from > 100000) break // safety
   }
   return all
-}
-
-export async function getUnmappedProducts(
-  supabase: SupabaseClient,
-  brandId: string,
-  mall: string
-): Promise<UnmappedProductRow[]> {
-  const data = await fetchAllPages<{
-    product_no: string
-    product_name: string
-    price: number | string | null
-    recent_qty: number | string
-    recent_amount: number | string
-  }>(supabase, 'get_unmapped_products', { p_brand_id: brandId, p_mall: mall }, '미매핑 상품 조회 실패')
-  return data.map((r) => ({
-    productNo: r.product_no,
-    productName: r.product_name,
-    price: r.price === null ? null : toNum(r.price),
-    recentQty: Number(r.recent_qty ?? 0),
-    recentAmount: toNum(r.recent_amount),
-  }))
-}
-
-export async function getMappedProducts(
-  supabase: SupabaseClient,
-  brandId: string,
-  mall: string
-): Promise<MappedProductRow[]> {
-  const data = await fetchAllPages<{
-    product_no: string
-    product_name: string
-    price: number | string | null
-    category_id: string
-    category_name: string
-    ad_group_names: string | null
-  }>(supabase, 'get_mapped_products', { p_brand_id: brandId, p_mall: mall }, '매핑 상품 조회 실패')
-  return data.map((r) => ({
-    productNo: r.product_no,
-    productName: r.product_name,
-    price: r.price === null ? null : toNum(r.price),
-    categoryId: r.category_id,
-    categoryName: r.category_name,
-    adGroupNames: r.ad_group_names ?? '',
-  }))
 }
 
 export async function getCatalogProducts(

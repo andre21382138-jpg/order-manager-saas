@@ -4,7 +4,6 @@ import Link from 'next/link'
 import type { Route } from 'next'
 import { cn } from '@/lib/utils'
 import { ProductInfoTab } from './product-info-tab'
-import { CategoryTab } from './category-tab'
 import { AdMatchingTab } from './ad-matching-tab'
 
 export type Store = {
@@ -19,7 +18,7 @@ type Props = {
   activeChannel: 'cafe24' | 'smartstore' | null
 }
 
-type SubTab = 'info' | 'category' | 'ad-matching'
+type SubTab = 'info' | 'ad-matching'
 
 export function ProductsClient({ brandId, stores, activeMall, activeChannel }: Props) {
   const [tab, setTab] = useState<SubTab>('info')
@@ -70,7 +69,6 @@ export function ProductsClient({ brandId, stores, activeMall, activeChannel }: P
       <div className="flex gap-1 border-b">
         {[
           { key: 'info' as SubTab, label: '상품정보' },
-          { key: 'category' as SubTab, label: '상품구분' },
           { key: 'ad-matching' as SubTab, label: '광고매칭' },
         ].map((t) => (
           <button
@@ -92,9 +90,6 @@ export function ProductsClient({ brandId, stores, activeMall, activeChannel }: P
       {/* 탭 컨텐츠 */}
       {tab === 'info' && (
         <ProductInfoTab brandId={brandId} stores={stores} />
-      )}
-      {tab === 'category' && (
-        <CategoryTab brandId={brandId} mall={activeMall} channel={activeChannel} />
       )}
       {tab === 'ad-matching' && (
         <AdMatchingTab brandId={brandId} channel={activeChannel} />
